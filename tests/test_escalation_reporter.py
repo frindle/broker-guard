@@ -121,3 +121,10 @@ def test_a_blocked_page_is_not_reported(monkeypatch):
     page.title = lambda: "Just a moment..."
     assert _run(page)[0]["status"] != "drift"
     assert rec.bodies == []
+
+
+def test_the_default_post_refuses_a_non_http_url():
+    import pytest
+    for url in ("file:///etc/hostname", "ftp://queue.example.com/x", "queue.example.com/x"):
+        with pytest.raises(ValueError):
+            escalate._default_post(url, {}, b"{}", 1)

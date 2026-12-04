@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 
 log = logging.getLogger("escalate")
@@ -133,9 +134,12 @@ def fingerprint(*parts: str) -> str:
 
 
 def _default_post(url, headers, body, timeout):
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError("queue url must be http or https")
     req = urllib.request.Request(url, data=body, method="POST", headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:
+        # The scheme is checked above, so file:// and other handlers cannot be reached.
+        with urllib.request.urlopen(req, timeout=timeout) as res:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             return res.status
     except urllib.error.HTTPError as exc:
         return exc.code
