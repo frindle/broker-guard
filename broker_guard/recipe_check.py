@@ -40,12 +40,48 @@ walled, and calling that "broken" would train Penn to ignore the report.
 """
 import logging
 
-from broker_guard import optout_forms, recipe_health, search_forms
+from broker_guard import escalate, optout_forms, recipe_health, search_forms
 from broker_guard.browser import bot_wall_reason
 
 log = logging.getLogger("broker_guard.recipe_check")
 
 _SETTLE_MS = 2500
+
+# Site drift is reported to the owner's job queue as a code fix, but only when
+# ESCALATION_QUEUE_URL, ESCALATION_QUEUE_TOKEN and ESCALATION_REPO are ALL set.
+# What leaves is the page's tag and attribute NAMES (escalate.shape_html: no
+# text, no attribute values, no URL) plus fixed words: the leg, the broker's
+# dataset id, which kind of step stopped matching and two counts. This check
+# opens pages and types nothing, so nothing of the profile is ever on them,
+# and the opt-out submission path (a page with the profile filled in) is
+# deliberately NOT reported from. Captcha, login and identity are never sent.
+_COMPONENTS = {recipe_health.LEG_SEARCH: "search-form-drift",
+               recipe_health.LEG_OPTOUT: "optout-form-drift"}
+_REPORTERS: dict = {}
+
+
+def _reporter(component: str):
+    """The reporter for *component*, or None when escalation is not configured."""
+    if component not in _REPORTERS:
+        _REPORTERS[component] = escalate.from_env(component)
+    return _REPORTERS[component]
+
+
+def _report_drift(page, broker_id: str, leg: str, result: dict) -> None:
+    """Tell the queue a recipe's page no longer matches. Total: never raises."""
+    try:
+        reporter = _reporter(_COMPONENTS.get(leg, "optout-form-drift"))
+        if reporter is None:
+            return
+        first = (result.get("missing") or result.get("ambiguous") or [""])[0]
+        step = "submit" if first.startswith(("Submit button", "Search button")) else "field"
+        reporter.note(
+            "selector", "selector-drift", escalate.shape_html(page.content()),
+            fields={"leg": str(leg), "broker_id": str(broker_id)[:60], "step": step,
+                    "missing": str(len(result.get("missing") or [])),
+                    "ambiguous": str(len(result.get("ambiguous") or []))})
+    except Exception as exc:
+        log.info("escalation skipped (%s)", type(exc).__name__)
 
 
 def selectors_for_search(recipe) -> list:
@@ -157,6 +193,8 @@ def check_all(new_page, search_recipes=None, optout_recipes=None) -> list:
             try:
                 page = new_page()
                 result = check_page(page, url_of(recipe), selectors_of(recipe))
+                if result.get("status") == "drift":
+                    _report_drift(page, broker_id, leg, result)
             except Exception as exc:
                 result = {"status": recipe_health.UNKNOWN,
                           "reason": "{}: {}".format(type(exc).__name__, exc),
