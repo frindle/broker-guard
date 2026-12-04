@@ -351,6 +351,14 @@ services:
       BG_NOVNC: "${BG_NOVNC:-false}"
       BG_NOVNC_PASSWORD: "${BG_NOVNC_PASSWORD:-}"
 
+      # --- report site drift to the owner's job queue (recipe_check.py) ---
+      # OFF unless all three are set. Sends only the page's tag and attribute
+      # names plus the broker id and which step stopped matching: no page text,
+      # no values, nothing from your profile. Put the token in .env, not here.
+      # ESCALATION_QUEUE_URL: "${ESCALATION_QUEUE_URL:-}"
+      # ESCALATION_QUEUE_TOKEN: "${ESCALATION_QUEUE_TOKEN:-}"
+      # ESCALATION_REPO: "${ESCALATION_REPO:-}"
+
       # --- logging ---
       BG_LOG_LEVEL: INFO
       BG_MAX_RETRIES: "3"
